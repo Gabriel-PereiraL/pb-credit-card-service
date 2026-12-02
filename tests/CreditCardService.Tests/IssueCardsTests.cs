@@ -54,4 +54,23 @@ public sealed class IssueCardsTests
         await Assert.ThrowsAsync<InvalidDataException>(() => handler.HandleAsync(message with { Score = 501 }, CancellationToken.None));
         Assert.Single(await db.Cards.ToListAsync());
     }
+
+    [Fact]
+    public async Task Falha_no_segundo_cartao_desfaz_toda_a_emissao()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new CardDb(new DbContextOptionsBuilder<CardDb>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER reject_second BEFORE INSERT ON Cards
+            WHEN NEW.Posicao = 2 BEGIN SELECT RAISE(ABORT, 'Falha de escrita simulada'); END;
+            """);
+        var handler = new IssueCards(db, NullLogger<IssueCards>.Instance);
+        var message = new PropostaGerada(Guid.NewGuid(), 1, Guid.NewGuid(), Guid.NewGuid(), 501, "Aprovado", DateTimeOffset.UtcNow);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => handler.HandleAsync(message, CancellationToken.None));
+
+        Assert.Empty(await db.Cards.AsNoTracking().ToListAsync());
+    }
 }
