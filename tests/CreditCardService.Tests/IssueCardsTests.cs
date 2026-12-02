@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CreditCardService.Tests;
 
+[Trait("Category", "Integration")]
 public sealed class IssueCardsTests
 {
     [Fact]
